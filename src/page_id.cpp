@@ -1,4 +1,5 @@
 #include "page_id.hpp"
+#include "ink.hpp"
 
 #include <cmath>
 #include <iomanip>
@@ -21,7 +22,7 @@ vector<int> readBits(const Mat& image)
 
     Mat hsv, blueInkMask;
     cvtColor(roi, hsv, COLOR_BGR2HSV);
-    inRange(hsv, Scalar(75, 80, 90), Scalar(105, 255, 255), blueInkMask); //blue ink filter from grid.cpp
+    inRange(hsv, BLUE_INK_LOW, BLUE_INK_HIGH, blueInkMask);
     gray.setTo(255, blueInkMask); //the handwritten X becomes white like its window, so it can't split it
 
     Mat binary;

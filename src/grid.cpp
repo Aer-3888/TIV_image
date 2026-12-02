@@ -1,4 +1,5 @@
 #include "grid.hpp"
+#include "ink.hpp"
 
 #include <opencv2/opencv.hpp>
 
@@ -14,8 +15,8 @@ std::map<int, std::vector<cv::Rect>> sortBoxesBySection(const cv::Mat& workingAr
 
     //filter blue color (ink color)
     cv::inRange(hsvImage, 
-        cv::Scalar(75, 80, 90), //hue between 75 and 105
-        cv::Scalar(105, 255, 255), // sat > 80 and Value > 90
+        BLUE_INK_LOW, //hue between 75 and 105
+        BLUE_INK_HIGH, // sat > 80 and Value > 90
         blueInkMask); //put it in the mask (mask is just white pixels when its in range)
 
     //thresholding to get binary image from the grayImage
