@@ -58,7 +58,9 @@ std::map<int, std::vector<cv::Rect>> sortBoxesBySection(const cv::Mat& workingAr
 
     //categorize boxes by y coordinate (categs)
     for (size_t i = 0; i < contours.size(); ++i){
-        const cv::Rect box = cv::boundingRect(contours[i]);
+        const cv::Rect raw_box = cv::boundingRect(contours[i]);
+        const cv::Rect box = cv::Rect(raw_box.x + 5, raw_box.y + 5, raw_box.width - 10, raw_box.height - 10); //crop the contours to avoid the lines
+        
         if (box.width < 200 || box.width > 330 || box.height < 200 || box.height > 330) {
             continue; //not a box (a box is about 265x265), so a page without boxes gives no section
         }
