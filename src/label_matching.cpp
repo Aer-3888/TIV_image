@@ -15,8 +15,9 @@ const int MATCH_PADDING = 8;
 Mat loadGray(const std::string& path)
 {
     Mat image = imread(path, IMREAD_GRAYSCALE);
-    if (image.empty())
+    if (image.empty()) {
         throw std::runtime_error("Could not read template " + path);
+    }
     return image;
 }
 
@@ -69,10 +70,12 @@ std::string toString(IconSize size)
 Templates loadTemplates(const std::string& dir)
 {
     Templates templates;
-    for (Icon icon : ALL_ICONS)
+    for (Icon icon : ALL_ICONS) {
         templates.icons.push_back(loadGray(dir + "/icons/" + toString(icon) + ".png"));
-    for (IconSize size : WRITTEN_SIZES)
+    }
+    for (IconSize size : WRITTEN_SIZES) {
         templates.sizes.push_back(loadGray(dir + "/sizes/" + toString(size) + ".png"));
+    }
     return templates;
 }
 
@@ -99,19 +102,22 @@ Match bestMatch(const Mat& area, const std::vector<Mat>& templates)
 
 Rect labelArea(const std::vector<Rect>& sectionBoxes)
 {
-    if (sectionBoxes.empty())
+    if (sectionBoxes.empty()) {
         return Rect();
+    }
     Rect section = sectionBoxes.front();
-    for (const Rect& box : sectionBoxes)
+    for (const Rect& box : sectionBoxes) {
         section |= box;
+    }
     return Rect(0, section.y, section.x, section.height);
 }
 
 RowLabel identifyRow(const Mat& workingGray, const std::vector<Rect>& sectionBoxes, const Templates& templates)
 {
     const Rect area = labelArea(sectionBoxes) & Rect(0, 0, workingGray.cols, workingGray.rows);
-    if (area.empty())
+    if (area.empty()) {
         throw std::invalid_argument("Section has no label area");
+    }
 
     const Mat label = workingGray(area);
     const Match icon = bestMatch(label, templates.icons);

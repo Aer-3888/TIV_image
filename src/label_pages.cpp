@@ -44,14 +44,15 @@ Options parseArguments(int argc, char** argv)
     Options options{projectDir + "/dataset/NicIcon/all-scans", projectDir + "/output", false};
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
-        if (arg == "--export")
+        if (arg == "--export") {
             options.exportBoxes = true;
-        else if (arg == "--out" && i + 1 < argc)
+        } else if (arg == "--out" && i + 1 < argc) {
             options.outDir = argv[++i];
-        else if (arg.rfind("--", 0) == 0)
+        } else if (arg.rfind("--", 0) == 0) {
             throw std::invalid_argument("Unknown option " + arg);
-        else
+        } else {
             options.scansDir = arg;
+        }
     }
     return options;
 }
@@ -59,8 +60,9 @@ Options parseArguments(int argc, char** argv)
 std::ofstream openOutput(const std::string& path)
 {
     std::ofstream file(path);
-    if (!file)
+    if (!file) {
         throw std::runtime_error("Could not write " + path);
+    }
     return file;
 }
 
@@ -72,8 +74,9 @@ void exportBoxes(const cv::Mat& workingArea, std::vector<cv::Rect> boxes, const 
     fs::create_directories(dir);
     for (size_t col = 0; col < boxes.size(); ++col) {
         const fs::path path = dir / (pageId + "_" + std::to_string(rowIndex) + "_" + std::to_string(col) + ".png");
-        if (!cv::imwrite(path.string(), workingArea(boxes[col])))
+        if (!cv::imwrite(path.string(), workingArea(boxes[col]))) {
             throw std::runtime_error("Could not write " + path.string());
+        }
     }
 }
 
@@ -89,10 +92,12 @@ void labelPage(const cv::Mat& page, const std::string& pageId, const Templates& 
         const RowLabel label = identifyRow(gray, boxes, templates);
         out.labels << pageId << ',' << i << ',' << toString(label.icon) << ',' << toString(label.size)
                    << ',' << label.iconScore << ',' << label.sizeScore << '\n';
-        if (label.iconScore < ICON_LOW_CONFIDENCE)
+        if (label.iconScore < ICON_LOW_CONFIDENCE) {
             out.lowConfidence << pageId << ',' << i << ',' << toString(label.icon) << ',' << label.iconScore << '\n';
-        if (options.exportBoxes)
+        }
+        if (options.exportBoxes) {
             exportBoxes(workingArea, boxes, label, pageId, i, options.outDir);
+        }
         ++i;
     }
 }
@@ -106,13 +111,15 @@ int main(int argc, char** argv)
         const std::string projectDir = TIV_IMAGE_SOURCE_DIR;
         const Templates templates = loadTemplates(projectDir + "/assets/templates");
         const cv::Mat cross = cv::imread(projectDir + "/assets/image_plus.png", cv::IMREAD_GRAYSCALE);
-        if (cross.empty())
+        if (cross.empty()) {
             throw std::runtime_error("Could not read assets/image_plus.png");
+        }
 
         std::vector<cv::String> files;
         cv::glob(options.scansDir + "/*.png", files);
-        if (files.empty())
+        if (files.empty()) {
             throw std::runtime_error("No scan found in " + options.scansDir);
+        }
 
         fs::create_directories(options.outDir);
         Outputs out{openOutput(options.outDir + "/labels.csv"),
