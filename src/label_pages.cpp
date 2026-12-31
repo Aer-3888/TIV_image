@@ -135,14 +135,22 @@ int main(int argc, char** argv)
         out.labels << "page,row,icon,size,icon_score,size_score\n";
 
         for (const cv::String& file : files) {
-            const cv::Mat scan = cv::imread(file, cv::IMREAD_COLOR);
-            const PageAlignment alignment = scan.empty() ? PageAlignment() : alignPage(scan, cross);
+            cv::Mat scan = cv::imread(file, cv::IMREAD_COLOR);
+            PageAlignment alignment = scan.empty() ? PageAlignment() : alignPage(scan, cross);
             if (!alignment.processable) {
                 out.notProcessable << fs::path(file).filename().string() << '\n';
                 continue;
             }
-            const cv::Mat straight = straightenPage(scan, alignment);
-            if (!labelPage(straight, readPageId(straight), templates, options, out)) {
+            cv::Mat straight = straightenPage(scan, alignment);
+            if (!hasHeaderBar(straight)) {   // upside down: turn the scan and align it again
+                cv::rotate(scan, scan, cv::ROTATE_180);
+                alignment = alignPage(scan, cross);
+                if (alignment.processable) {
+                    straight = straightenPage(scan, alignment);
+                }
+            }
+            if (!alignment.processable || !hasHeaderBar(straight)
+                || !labelPage(straight, readPageId(straight), templates, options, out)) {
                 out.notProcessable << fs::path(file).filename().string() << '\n';
             }
         }
