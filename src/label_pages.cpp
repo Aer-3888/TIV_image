@@ -80,15 +80,21 @@ void exportBoxes(const cv::Mat& workingArea, std::vector<cv::Rect> boxes, const 
     }
 }
 
-void labelPage(const cv::Mat& page, const std::string& pageId, const Templates& templates,
+// Returns false when the page has no box (page of handwritten text)
+bool labelPage(const cv::Mat& page, const std::string& pageId, const Templates& templates,
                const Options& options, Outputs& out)
 {
     const cv::Mat workingArea = page(WORKING_AREA);
+    const auto sections = sortBoxesBySection(workingArea);
+    if (sections.empty()) {
+        return false;
+    }
+
     cv::Mat gray;
     cv::cvtColor(workingArea, gray, cv::COLOR_BGR2GRAY);
 
     size_t i = 0;
-    for (const auto& [sectionY, boxes] : sortBoxesBySection(workingArea)) {
+    for (const auto& [sectionY, boxes] : sections) {
         const RowLabel label = identifyRow(gray, boxes, templates);
         out.labels << pageId << ',' << i << ',' << toString(label.icon) << ',' << toString(label.size)
                    << ',' << label.iconScore << ',' << label.sizeScore << '\n';
@@ -100,6 +106,7 @@ void labelPage(const cv::Mat& page, const std::string& pageId, const Templates& 
         }
         ++i;
     }
+    return true;
 }
 
 }
@@ -135,7 +142,9 @@ int main(int argc, char** argv)
                 continue;
             }
             const cv::Mat straight = straightenPage(scan, alignment);
-            labelPage(straight, readPageId(straight), templates, options, out);
+            if (!labelPage(straight, readPageId(straight), templates, options, out)) {
+                out.notProcessable << fs::path(file).filename().string() << '\n';
+            }
         }
         std::cout << files.size() << " scans processed, results in " << options.outDir << '\n';
     } catch (const std::exception& e) {
