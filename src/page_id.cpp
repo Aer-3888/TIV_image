@@ -12,6 +12,23 @@ using namespace std;
 #endif
 using namespace cv;
 
+bool hasHeaderBar(const Mat& straightPage)
+{
+    Mat gray;
+    cvtColor(straightPage(Rect(1200, 500, 1200, 260)), gray, COLOR_BGR2GRAY);   // wider than the bar, to hold it whole
+
+    vector<vector<Point>> contours;
+    findContours(gray < 128, contours, RETR_EXTERNAL, CHAIN_APPROX_SIMPLE);
+
+    for (const auto& contour : contours) {
+        const Rect box = boundingRect(contour);
+        if (box.width > 800 && box.width < 900 && box.height > 50 && box.height < 90) {
+            return true;   // the bar is about 847x68
+        }
+    }
+    return false;
+}
+
 vector<int> readBits(const Mat& image)
 {
     Rect area(1420,600, 840, 60);
