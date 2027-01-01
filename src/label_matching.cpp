@@ -126,6 +126,7 @@ RowLabel identifyRow(const Mat& workingGray, const std::vector<Rect>& sectionBox
     RowLabel result;
     result.icon = ALL_ICONS.at(icon.index);
     result.iconScore = icon.score;
+    result.iconMargin = icon.margin;
     result.sizeScore = size.score;
     result.size = size.score >= SIZE_NONE_THRESHOLD ? WRITTEN_SIZES.at(size.index) : IconSize::None;
     return result;

@@ -16,6 +16,9 @@
 const cv::Point2f REF_CROSS_TR(2204.f, 471.f);   // top-right
 const cv::Point2f REF_CROSS_BL(256.f, 3234.f);   // bottom-left
 
+// Size of a straight page, whatever the size of the scan (A4 at 300 dpi)
+const cv::Size PAGE_SIZE(2480, 3508);
+
 struct PageAlignment {
     bool processable = false;
     cv::Point2f crossTR, crossBL;      // centers of the crosses found in the scan

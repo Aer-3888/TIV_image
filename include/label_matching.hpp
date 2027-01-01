@@ -21,8 +21,9 @@ const std::array<Icon, 14> ALL_ICONS = {
 
 const std::array<IconSize, 3> WRITTEN_SIZES = { IconSize::Small, IconSize::Medium, IconSize::Large };
 
-// Printed size words score above 0.9, rows without a word stay far below
-const double SIZE_NONE_THRESHOLD = 0.7;
+// Printed size words score above 0.9 (0.67 on very noisy scans), rows without a word stay below 0.35
+const double SIZE_NONE_THRESHOLD = 0.5;
+//const double SIZE_NONE_THRESHOLD = 0.7;   // misses the size words of the very noisy scans
 
 // Below this score the icon of a row is reported as uncertain
 const double ICON_LOW_CONFIDENCE = 0.4;
@@ -42,6 +43,7 @@ struct RowLabel {
     Icon icon = Icon::Accident;
     IconSize size = IconSize::None;
     double iconScore = 0;
+    double iconMargin = 0;   // best score minus second best score
     double sizeScore = 0;
 };
 
