@@ -4,12 +4,15 @@
 //   default: dataset/NicIcon/all-scans  --out output
 //   --export : also saves every box in <out>/<icon>/<size>/<page>_<row>_<column>.png
 //
-// Writes <out>/labels.csv, <out>/low_confidence.txt and <out>/not_processable.txt
+// Writes <out>/labels.csv, <out>/low_confidence.txt, <out>/no_grid.txt (pages of handwritten text)
+// and <out>/not_processable.txt
 
 #include <filesystem>
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <iostream>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -35,6 +38,7 @@ struct Options {
 struct Outputs {
     std::ofstream labels;
     std::ofstream lowConfidence;
+    std::ofstream noGrid;
     std::ofstream notProcessable;
 };
 
@@ -66,6 +70,48 @@ std::ofstream openOutput(const std::string& path)
     return file;
 }
 
+//images of the folder, sorted by name
+std::vector<fs::path> listScans(const std::string& dir)
+{
+    const std::set<std::string> extensions = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"};
+    std::vector<fs::path> files;
+    for (const auto& entry : fs::directory_iterator(dir)) {
+        std::string extension = entry.path().extension().string();
+        for (char& c : extension) {
+            c = std::tolower(static_cast<unsigned char>(c));   //some scanners write .JPG
+        }
+        if (extensions.count(extension) > 0) {
+            files.push_back(entry.path());
+        }
+    }
+    std::sort(files.begin(), files.end());
+    return files;
+}
+
+//straight page, or an empty image if the crosses or the header bar are not found
+cv::Mat straighten(const cv::Mat& scan, const cv::Mat& cross)
+{
+    const PageAlignment alignment = alignPage(scan, cross);
+    if (!alignment.processable) {
+        return cv::Mat();
+    }
+    const cv::Mat straight = straightenPage(scan, alignment);
+    //return straight; //crosses are also found upside down: 12 right rows out of 84 on turned pages
+    return hasHeaderBar(straight) ? straight : cv::Mat();
+}
+
+//same, but the scan can also be upside down
+cv::Mat straightenBothWays(const cv::Mat& scan, const cv::Mat& cross)
+{
+    cv::Mat straight = straighten(scan, cross);
+    if (straight.empty()) {
+        cv::Mat turned;
+        cv::rotate(scan, turned, cv::ROTATE_180);
+        straight = straighten(turned, cross);
+    }
+    return straight;
+}
+
 void exportBoxes(const cv::Mat& workingArea, std::vector<cv::Rect> boxes, const RowLabel& label,
                  const std::string& pageId, size_t rowIndex, const std::string& outDir)
 {
@@ -81,8 +127,8 @@ void exportBoxes(const cv::Mat& workingArea, std::vector<cv::Rect> boxes, const 
 }
 
 // Returns false when the page has no box (page of handwritten text)
-bool labelPage(const cv::Mat& page, const std::string& pageId, const Templates& templates,
-               const Options& options, Outputs& out)
+bool labelPage(const cv::Mat& page, const std::string& pageId, const std::string& scanName,
+               const Templates& templates, const Options& options, Outputs& out)
 {
     const cv::Mat workingArea = page(WORKING_AREA);
     const auto sections = sortBoxesBySection(workingArea);
@@ -93,11 +139,18 @@ bool labelPage(const cv::Mat& page, const std::string& pageId, const Templates& 
     cv::Mat gray;
     cv::cvtColor(workingArea, gray, cv::COLOR_BGR2GRAY);
 
+    //kept in memory first, so a page that fails doesn't leave half of its rows in the csv
+    std::vector<RowLabel> labels;
+    for (const auto& [sectionY, boxes] : sections) {
+        labels.push_back(identifyRow(gray, boxes, templates));
+    }
+
     size_t i = 0;
     for (const auto& [sectionY, boxes] : sections) {
-        const RowLabel label = identifyRow(gray, boxes, templates);
+        const RowLabel& label = labels[i];
         out.labels << pageId << ',' << i << ',' << toString(label.icon) << ',' << toString(label.size)
-                   << ',' << label.iconScore << ',' << label.sizeScore << '\n';
+                   << ',' << label.iconScore << ',' << label.sizeScore << ',' << label.iconMargin
+                   << ',' << boxes.size() << ',' << scanName << '\n';
         if (label.iconScore < ICON_LOW_CONFIDENCE) {
             out.lowConfidence << pageId << ',' << i << ',' << toString(label.icon) << ',' << label.iconScore << '\n';
         }
@@ -122,8 +175,7 @@ int main(int argc, char** argv)
             throw std::runtime_error("Could not read assets/image_plus.png");
         }
 
-        std::vector<cv::String> files;
-        cv::glob(options.scansDir + "/*.png", files);
+        const std::vector<fs::path> files = listScans(options.scansDir);
         if (files.empty()) {
             throw std::runtime_error("No scan found in " + options.scansDir);
         }
@@ -131,27 +183,39 @@ int main(int argc, char** argv)
         fs::create_directories(options.outDir);
         Outputs out{openOutput(options.outDir + "/labels.csv"),
                     openOutput(options.outDir + "/low_confidence.txt"),
+                    openOutput(options.outDir + "/no_grid.txt"),
                     openOutput(options.outDir + "/not_processable.txt")};
-        out.labels << "page,row,icon,size,icon_score,size_score\n";
+        out.labels << "page,row,icon,size,icon_score,size_score,icon_margin,boxes,scan\n";
 
-        for (const cv::String& file : files) {
-            cv::Mat scan = cv::imread(file, cv::IMREAD_COLOR);
-            PageAlignment alignment = scan.empty() ? PageAlignment() : alignPage(scan, cross);
-            if (!alignment.processable) {
-                out.notProcessable << fs::path(file).filename().string() << '\n';
-                continue;
-            }
-            cv::Mat straight = straightenPage(scan, alignment);
-            if (!hasHeaderBar(straight)) {   // upside down: turn the scan and align it again
-                cv::rotate(scan, scan, cv::ROTATE_180);
-                alignment = alignPage(scan, cross);
-                if (alignment.processable) {
-                    straight = straightenPage(scan, alignment);
+        for (const fs::path& file : files) {
+            const std::string scanName = file.filename().string();
+            try {
+                const cv::Mat scan = cv::imread(file.string(), cv::IMREAD_COLOR);
+                cv::Mat straight;
+                if (!scan.empty()) {
+                    straight = straightenBothWays(scan, cross);
                 }
-            }
-            if (!alignment.processable || !hasHeaderBar(straight)
-                || !labelPage(straight, readPageId(straight), templates, options, out)) {
-                out.notProcessable << fs::path(file).filename().string() << '\n';
+                if (!scan.empty() && straight.empty()) {
+                    //the cross template comes from a 300 dpi scan: it still matches at 150 dpi, but not at 100 or 600
+                    cv::Mat resized;
+                    const double scale = static_cast<double>(PAGE_SIZE.width) / scan.cols;
+                    cv::resize(scan, resized, cv::Size(), scale, scale);   //linear: 23/23 pages read at 100 dpi
+                    //cv::resize(scan, resized, cv::Size(), scale, scale, cv::INTER_NEAREST); //blocky edges: 21/23
+                    //cv::resize(scan, resized, cv::Size(), scale, scale, cv::INTER_CUBIC); //sharper: 22/23
+                    straight = straightenBothWays(resized, cross);
+                }
+                if (straight.empty()) {
+                    out.notProcessable << scanName << '\n';
+                    continue;
+                }
+
+                const std::string pageId = readPageId(straight);
+                if (!labelPage(straight, pageId, scanName, templates, options, out)) {
+                    out.noGrid << pageId << ',' << scanName << '\n';   //text page, not a failure
+                }
+            } catch (const cv::Exception& e) {   //a broken scan doesn't stop the other ones
+                std::cerr << scanName << ": " << e.what() << '\n';
+                out.notProcessable << scanName << '\n';
             }
         }
         std::cout << files.size() << " scans processed, results in " << options.outDir << '\n';

@@ -8,7 +8,9 @@
 
 using namespace cv;
 
-static const double MIN_SCORE = 0.7;   // minimum score to accept a cross
+static const double MIN_SCORE = 0.5;   // minimum score to accept a cross
+//static const double MIN_SCORE = 0.7;   // rejects the very noisy scans
+//static const double MIN_SCORE = 0.8;   // also rejects the blurred ones (sigma 2)
 
 Point2f detectCross(const Mat& gray, const Mat& templ, const Rect& zone, double& score)
 {
@@ -58,7 +60,7 @@ PageAlignment alignPage(const Mat& image, const Mat& templ)
 Mat straightenPage(const Mat& image, const PageAlignment& alignment)
 {
     Mat straight;
-    warpAffine(image, straight, alignment.matrix, image.size(),
+    warpAffine(image, straight, alignment.matrix, PAGE_SIZE,
                INTER_LINEAR, BORDER_CONSTANT, Scalar(255, 255, 255));   // fill the missing empty corners with white
     return straight;
 }

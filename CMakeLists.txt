@@ -50,3 +50,7 @@ add_executable(evaluate_labels src/evaluate_labels.cpp)
 target_link_libraries(evaluate_labels ${OpenCV_LIBS})
 target_compile_definitions(evaluate_labels PRIVATE
         "TIV_IMAGE_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
+
+add_executable(check_consistency src/check_consistency.cpp)
+target_compile_definitions(check_consistency PRIVATE
+        "TIV_IMAGE_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
